@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() { return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function str(v, n) { return v is string && v.size() <= n; }
+    match /{c}/{id} {
+      allow read: if c in ['festivals','events','notices'];
+      allow read, write: if c in ['festivals','events','notices','registrations'] && isAdmin();
+    }
+    match /registrations/{id} {
+      allow create: if id.matches('JBC-[0-9A-F]{8}')
+        && request.resource.data.keys().hasOnly(['name','phone','age','guardian','address','category','consent','status','created'])
+        && request.resource.data.keys().hasAll(['name','phone','age','guardian','address','category','consent','status','created'])
+        && str(request.resource.data.name, 80) && str(request.resource.data.guardian, 80)
+        && str(request.resource.data.address, 200) && str(request.resource.data.category, 40)
+        && request.resource.data.phone is string && request.resource.data.phone.matches('01[3-9][0-9]{8}')
+        && request.resource.data.age is int && request.resource.data.age >= 3 && request.resource.data.age <= 100
+        && (request.resource.data.age >= 18 || request.resource.data.guardian.size() > 0)
+        && request.resource.data.consent == true && request.resource.data.status == 'pending'
+        && request.resource.data.created == request.time;
+    }
+  }
+}

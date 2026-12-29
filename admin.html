@@ -1,0 +1,30 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JBC অ্যাডমিন</title>
+<style>body{font:16px/1.6 sans-serif;background:#080606;color:#FFF8E8;max-width:640px;margin:auto;padding:16px}h2{color:#F5C451}input,button{font:inherit;padding:8px;margin:3px 0;background:#4A0710;color:#FFF8E8;border:1px solid #D4A017;border-radius:6px}input{width:100%;box-sizing:border-box}div.r{border-bottom:1px solid #555;padding:8px 0}</style></head><body>
+<h1>JBC অ্যাডমিন</h1>
+<form id="login"><input name="e" type="email" placeholder="ইমেইল" required><input name="p" type="password" placeholder="পাসওয়ার্ড" required><button>লগইন</button></form>
+<p id="msg"></p><div id="panel" hidden><button id="out">লগআউট</button><div id="forms"></div><h2>নিবন্ধন</h2><input id="q" placeholder="নাম বা মোবাইল দিয়ে খুঁজুন"><button id="csv">CSV ডাউনলোড</button><div id="regs"></div></div>
+<script type="module">
+import{app,db,collection,getDocs,doc,setDoc,updateDoc,deleteDoc}from"./fb-config.js";
+import{getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+const auth=getAuth(app),$=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const T={festivals:['উৎসব',{date:'তারিখ',name:'নাম'}],events:['অনুষ্ঠান',{name:'নাম',date:'তারিখ',venue:'স্থান',deadline:'শেষ দিন'}],notices:['নোটিশ',{title:'শিরোনাম',text:'বিবরণ',date:'তারিখ'}]};
+let regs=[];
+const fail=()=>$('#msg').textContent='কাজটি হয়নি। ইন্টারনেট ও অনুমতি দেখুন।';
+async function content(){let h='';for(const[c,[t,f]]of Object.entries(T)){const s=await getDocs(collection(db,c));
+h+=`<h2>${t}</h2><form data-c="${c}">${Object.entries(f).map(([k,l])=>`<input name="${k}" type="${k=='date'||k=='deadline'?'date':'text'}" aria-label="${l}" placeholder="${l}" title="${l}" required>`).join('')}<button>যোগ করুন</button></form>`+s.docs.map(d=>`<div class="r">${Object.keys(f).map(k=>esc(k=='date'&&c=='festivals'?d.id:d.data()[k])).join(', ')} <button data-del="${c}/${esc(d.id)}">মুছুন</button></div>`).join('')}
+$('#forms').innerHTML=h}
+function draw(){const q=$('#q').value.trim().toLowerCase();$('#regs').innerHTML=regs.filter(r=>(r.name+r.phone).toLowerCase().includes(q)).map(r=>`<div class="r"><b>${esc(r.name)}</b> (${esc(r.id)})<br>${esc(r.phone)}, বয়স ${esc(r.age)}, ${esc(r.category)}<br>${esc(r.address)} ${esc(r.guardian)}<br>অবস্থা: ${{pending:'অপেক্ষমাণ',approved:'অনুমোদিত',rejected:'বাতিল'}[r.status]} <button data-s="approved" data-id="${esc(r.id)}">অনুমোদন</button> <button data-s="rejected" data-id="${esc(r.id)}">বাতিল</button> <button data-del="registrations/${esc(r.id)}">মুছুন</button></div>`).join('')||'<p>কোনো নিবন্ধন নেই।</p>'}
+async function load(){regs=(await getDocs(collection(db,'registrations'))).docs.map(d=>({id:d.id,...d.data()}));await content();draw()}
+onAuthStateChanged(auth,async u=>{$('#login').hidden=!!u;$('#panel').hidden=true;$('#msg').textContent='';if(!u)return;
+try{await load();$('#panel').hidden=false}catch(x){$('#msg').textContent='অ্যাডমিন অনুমতি নেই। admins কালেকশনে এই UID যোগ করে পেজ রিলোড করুন: '+u.uid}});
+$('#login').onsubmit=e=>{e.preventDefault();const f=e.target;signInWithEmailAndPassword(auth,f.e.value,f.p.value).catch(()=>$('#msg').textContent='ইমেইল বা পাসওয়ার্ড ভুল, অথবা সংযোগ নেই।')};
+$('#out').onclick=()=>signOut(auth).then(()=>location.reload());
+$('#q').oninput=draw;
+$('#forms').onsubmit=async e=>{e.preventDefault();const c=e.target.dataset.c,d=Object.fromEntries(new FormData(e.target));
+try{const id=c=='festivals'?d.date:crypto.randomUUID();if(c=='festivals')delete d.date;await setDoc(doc(db,c,id),d);await load()}catch(x){fail()}};
+$('#panel').onclick=async e=>{const{del,s,id}=e.target.dataset;try{
+if(del&&confirm('মুছে ফেলবেন?')){await deleteDoc(doc(db,...del.split('/')));await load()}
+if(s){await updateDoc(doc(db,'registrations',id),{status:s});await load()}}catch(x){fail()}};
+$('#csv').onclick=()=>{const k=['id','name','phone','age','guardian','address','category','status'],cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+[k,...regs.map(r=>k.map(x=>r[x]))].map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}));a.download='jbc-registrations.csv';a.click()};
+</script></body></html>
